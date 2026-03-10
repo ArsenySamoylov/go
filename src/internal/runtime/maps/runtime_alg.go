@@ -25,20 +25,30 @@ var aeskeysched [hashRandomBytes]byte
 var hashkey [4]uintptr
 
 func AlgInit() {
+	// Always intialize hashkey.
+	//
+	// See #78073
+	for i := range hashkey {
+		hashkey[i] = uintptr(bootstrapRand())
+	}
+
 	// Install AES hash algorithms if the instructions needed are present.
 	if (goarch.GOARCH == "386" || goarch.GOARCH == "amd64") &&
 		cpu.X86.HasAES && // AESENC
 		cpu.X86.HasSSSE3 && // PSHUFB
 		cpu.X86.HasSSE41 { // PINSR{D,Q}
 		initAlgAES()
+
+		if isMemHashUsesVAES {
+			// We are using intrinis hash implementation.
+			// Override the UseAeshash when using intrinsic implementation, since it uses VAES instructions.
+			UseAeshash = cpu.X86.HasAVX
+		}
 		return
 	}
 	if goarch.GOARCH == "arm64" && cpu.ARM64.HasAES {
 		initAlgAES()
 		return
-	}
-	for i := range hashkey {
-		hashkey[i] = uintptr(bootstrapRand())
 	}
 }
 
